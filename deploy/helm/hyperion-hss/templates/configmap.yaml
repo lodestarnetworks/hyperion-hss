@@ -1,0 +1,87 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "hss.fullname" . }}
+  labels: {{- include "hss.labels" . | nindent 4 }}
+data:
+  hss.yaml: |
+    site:
+      id: {{ .Values.site.id | quote }}
+      name: {{ .Values.site.name | quote }}
+      region: {{ .Values.site.region | quote }}
+    diameter:
+      origin_realm: {{ .Values.diameter.originRealm | quote }}
+      host_aliases: {{ toJson .Values.diameter.hostAliases }}
+      listen:
+        {{- if .Values.diameter.tcp }}
+        - { transport: tcp, address: ":3868" }
+        {{- end }}
+        {{- if .Values.diameter.sctp }}
+        - { transport: sctp, address: ":3868" }
+        {{- end }}
+        {{- if .Values.diameter.tls.enabled }}
+        - transport: tls
+          address: ":5658"
+          tls: { cert: /etc/hss/tls/tls.crt, key: /etc/hss/tls/tls.key, client_ca: /etc/hss/tls/ca.crt }
+        {{- end }}
+      peers: {{ toJson .Values.diameter.peers }}
+      routes: {{ toJson .Values.diameter.routes }}
+      allow_unknown_peers: {{ .Values.diameter.allowUnknownPeers }}
+      watchdog_interval: {{ .Values.diameter.watchdogInterval }}
+      max_inflight: {{ .Values.diameter.maxInflight }}
+      dscp: {{ .Values.diameter.dscp | default 0 }}
+    database:
+      driver: {{ .Values.database.driver }}
+    security:
+      master_key_file: /etc/hss/secret/master-key
+      cookie_secure: {{ .Values.ingress.enabled }}
+    http:
+      listen: ":8080"
+      metrics_listen: ":{{ .Values.metrics.port }}"
+    replication:
+      enabled: {{ .Values.replication.enabled }}
+      interval: {{ .Values.replication.interval }}
+      retention: {{ .Values.replication.retention }}
+      peers: {{ toJson .Values.replication.peers }}
+    auth:
+      ind_bits: {{ .Values.auth.indBits }}
+      ind_base: {{ .Values.auth.indBase }}
+      ind_count: {{ .Values.auth.indCount }}
+      max_vectors: {{ .Values.auth.maxVectors }}
+    federation:
+      allow_external_roaming: {{ .Values.federation.allowExternalRoaming }}
+      enforce_number_ranges: {{ .Values.federation.enforceNumberRanges }}
+      enforce_imsi_prefix: {{ .Values.federation.enforceIMSIPrefix }}
+    eir:
+      unknown_status: {{ .Values.eir.unknownStatus }}
+    pcrf:
+      enabled: {{ .Values.pcrf.enabled }}
+      uplink_flow_mode: {{ .Values.pcrf.uplinkFlowMode }}
+      ue_ipv6_prefixes: {{ toJson .Values.pcrf.ueIPv6Prefixes }}
+      emergency_apns: {{ toJson .Values.pcrf.emergencyAPNs }}
+    gsup:
+      enabled: {{ .Values.gsup.enabled }}
+      listen: ":{{ .Values.gsup.port }}"
+      unit_name: {{ .Values.gsup.unitName | quote }}
+      allowed_sources: {{ toJson .Values.gsup.allowedSources }}
+      allowed_units: {{ toJson .Values.gsup.allowedUnits }}
+      smsc_routes: {{ toJson .Values.gsup.smscRoutes }}
+      default_smsc: {{ .Values.gsup.defaultSMSC | quote }}
+    5g:
+      udm:
+        enabled: {{ .Values.udm.enabled }}
+        listen: ":{{ .Values.udm.port }}"
+        api_root: {{ .Values.udm.apiRoot | default (printf "http://%s-sbi.%s.svc:%v" (include "hss.fullname" .) .Release.Namespace .Values.udm.port) | quote }}
+        nrf: {{ .Values.udm.nrf | quote }}
+        ausf: {{ .Values.udm.ausf }}
+        eir: {{ .Values.udm.eir }}
+    events:
+      retention: {{ .Values.events.retention }}
+    backup:
+      directory: {{ ternary "/var/lib/hss/backups" "" .Values.backup.enabled }}
+      interval: {{ .Values.backup.interval }}
+      keep: {{ .Values.backup.keep }}
+      history_retention: {{ .Values.backup.historyRetention }}
+    log:
+      level: {{ .Values.log.level }}
+      format: json

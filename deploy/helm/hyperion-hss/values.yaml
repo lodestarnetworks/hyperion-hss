@@ -1,0 +1,157 @@
+# Default values for hyperion-hss. One release = one site.
+image:
+  repository: registry.example.com/hyperion-hss  # set to your own published image
+  tag: ""                       # defaults to the chart appVersion
+  pullPolicy: IfNotPresent
+
+# With database.driver=sqlite each pod owns its database, so keep one
+# replica per release (per site) and scale out with more sites. With a shared
+# PostgreSQL/CockroachDB database, run several replicas per site.
+replicaCount: 1
+
+site:
+  id: site-1
+  name: Primary site
+  region: ""
+
+diameter:
+  originRealm: cnf.example.net
+  originHost: ""                # empty: <pod-name>.<originRealm> (unique per replica)
+  hostAliases: []
+  tcp: true
+  sctp: true                    # requires SCTP support in the cluster and nodes
+  tls:
+    enabled: false
+    secretName: ""              # kubernetes.io/tls secret, optional ca.crt for mutual TLS
+  allowUnknownPeers: false
+  peers: []                     # see config.example.yaml (host, address, transport, connect, applications, members)
+  routes: []
+  watchdogInterval: 30s
+  maxInflight: 4096
+  dscp: 0                       # DiffServ code point for Diameter, e.g. 26 (AF31)
+
+pcrf:                           # Gx/Rx policy for VoLTE dedicated bearers
+  enabled: false
+  uplinkFlowMode: flip
+  ueIPv6Prefixes: []
+  emergencyAPNs: [sos]
+
+gsup:                           # Osmocom GSUP/IPA for OsmoMSC and OsmoSGSN
+  enabled: false
+  port: 4222
+  unitName: HLR-HYPERION
+  allowedSources: []
+  allowedUnits: []
+  smscRoutes: []                # [{ prefix: "447700900", unit: SMSC-1 }]
+  defaultSMSC: ""
+
+udm:                            # 5G UDM service-based interface
+  enabled: false
+  port: 8000
+  apiRoot: ""                   # advertised URI; default http://<release>-sbi.<namespace>.svc:8000
+  nrf: ""
+  ausf: true                    # built-in AUSF (5G-AKA)
+  eir: true                     # 5G-EIR
+
+events:
+  retention: 720h               # subscriber activity log
+
+backup:
+  enabled: true                 # scheduled encrypted bundles on the data volume
+  interval: 1h
+  keep: 48
+  historyRetention: 720h
+
+database:
+  driver: sqlite                # sqlite | postgres
+  # For postgres, put the DSN in the secret under key "database-dsn".
+
+auth:
+  indBits: 5
+  indBase: 0                    # give each site a distinct slice
+  indCount: 8
+  maxVectors: 5
+
+federation:
+  allowExternalRoaming: false
+  enforceNumberRanges: true
+  enforceIMSIPrefix: true
+
+replication:
+  enabled: false
+  interval: 2s
+  retention: 72h
+  peers: []                     # - { id: man-1, url: "https://hss.man.example.net" }
+
+eir:
+  unknownStatus: whitelisted
+
+# Secrets: either reference an existing Secret with keys master-key,
+# admin-password, replication-token (and database-dsn for postgres), or let
+# the chart create one with generated values that persist across upgrades.
+existingSecret: ""
+
+persistence:
+  enabled: true
+  size: 5Gi
+  storageClassName: ""
+
+service:
+  diameter:
+    type: ClusterIP             # LoadBalancer to expose to MMEs outside the cluster
+    port: 3868
+    tlsPort: 5658
+    annotations: {}
+    loadBalancerIP: ""
+    externalTrafficPolicy: ""
+  http:
+    type: ClusterIP
+    port: 8080
+
+metrics:
+  port: 9090
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+
+ingress:
+  enabled: false
+  className: ""
+  host: hss.example.net
+  tls: []
+  annotations: {}
+
+networkPolicy:
+  enabled: false
+  diameterFrom: []              # e.g. [{ipBlock: {cidr: 10.20.0.0/16}}]
+  httpFrom: []
+
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+resources:
+  requests: { cpu: 250m, memory: 256Mi }
+  limits: { memory: 1Gi }
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile: { type: RuntimeDefault }
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: { drop: [ALL] }
+
+topologySpreadConstraints:
+  enabled: true
+  topologyKey: topology.kubernetes.io/zone
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+log:
+  level: info

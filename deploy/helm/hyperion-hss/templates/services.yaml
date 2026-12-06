@@ -1,0 +1,77 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "hss.fullname" . }}-diameter
+  labels: {{- include "hss.labels" . | nindent 4 }}
+  {{- with .Values.service.diameter.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.diameter.type }}
+  {{- if .Values.service.diameter.loadBalancerIP }}
+  loadBalancerIP: {{ .Values.service.diameter.loadBalancerIP }}
+  {{- end }}
+  {{- if .Values.service.diameter.externalTrafficPolicy }}
+  externalTrafficPolicy: {{ .Values.service.diameter.externalTrafficPolicy }}
+  {{- end }}
+  selector: {{- include "hss.selector" . | nindent 4 }}
+  ports:
+    {{- if .Values.diameter.tcp }}
+    - { name: diameter, port: {{ .Values.service.diameter.port }}, targetPort: diameter, protocol: TCP }
+    {{- end }}
+    {{- if .Values.diameter.sctp }}
+    - { name: diameter-sctp, port: {{ .Values.service.diameter.port }}, targetPort: diameter-sctp, protocol: SCTP }
+    {{- end }}
+    {{- if .Values.diameter.tls.enabled }}
+    - { name: diameter-tls, port: {{ .Values.service.diameter.tlsPort }}, targetPort: diameter-tls, protocol: TCP }
+    {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "hss.fullname" . }}-headless
+  labels: {{- include "hss.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: false
+  selector: {{- include "hss.selector" . | nindent 4 }}
+  ports:
+    - { name: diameter, port: 3868, protocol: TCP }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "hss.fullname" . }}-http
+  labels: {{- include "hss.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.http.type }}
+  selector: {{- include "hss.selector" . | nindent 4 }}
+  ports:
+    - { name: http, port: {{ .Values.service.http.port }}, targetPort: http, protocol: TCP }
+    - { name: metrics, port: {{ .Values.metrics.port }}, targetPort: metrics, protocol: TCP }
+{{- if .Values.gsup.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "hss.fullname" . }}-gsup
+  labels: {{- include "hss.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.diameter.type }}
+  selector: {{- include "hss.selector" . | nindent 4 }}
+  ports:
+    - { name: gsup, port: {{ .Values.gsup.port }}, targetPort: gsup, protocol: TCP }
+{{- end }}
+{{- if .Values.udm.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "hss.fullname" . }}-sbi
+  labels: {{- include "hss.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector: {{- include "hss.selector" . | nindent 4 }}
+  ports:
+    - { name: sbi, port: {{ .Values.udm.port }}, targetPort: sbi, protocol: TCP, appProtocol: kubernetes.io/h2c }
+{{- end }}

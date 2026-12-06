@@ -1,0 +1,37 @@
+# Local evaluation profile. Everything binds to loopback.
+# On first start the generated console password is saved beside the database.
+site:
+  id: dev-1
+  name: Local lab
+  region: lab
+diameter:
+  origin_host: hss01.cnf.lodestar.test
+  origin_realm: cnf.lodestar.test
+  listen:
+    - { transport: tcp,  address: "127.0.0.1:13868" }
+    - { transport: sctp, address: "127.0.0.1:13868" }
+  allow_unknown_peers: true
+database:
+  driver: sqlite
+  dsn: ./data/hss-dev.db
+security:
+  admin_user: admin
+http:
+  listen: "127.0.0.1:18080"
+pcrf:
+  enabled: true
+gsup:
+  enabled: true
+  listen: "127.0.0.1:14222"
+5g:
+  udm:
+    enabled: true
+    listen: "127.0.0.1:17777"
+    api_root: "http://127.0.0.1:17777"
+backup:
+  directory: ./data/backups
+  interval: 6h
+  keep: 10
+log:
+  level: info
+  format: text

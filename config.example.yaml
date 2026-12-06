@@ -1,0 +1,139 @@
+# Hyperion HSS reference configuration.
+# Common settings can also be supplied through HSS_* environment variables.
+# See README.md for the supported overrides.
+
+site:
+  id: lon-1                 # unique per site; stamped on every replicated write
+  name: London
+  region: uk-south
+
+diameter:
+  origin_host: hss01.lon.cnf.lodestar.example
+  origin_realm: cnf.lodestar.example
+  host_aliases: []          # extra Origin-Host values accepted in Destination-Host
+  host_ips: []              # advertised Host-IP-Address; defaults to the socket address
+  product_name: Hyperion HSS
+  listen:
+    - { transport: tcp,  address: ":3868" }
+    - { transport: sctp, address: ":3868" }          # multi-homing: "10.0.0.5/10.1.0.5:3868"
+    # - transport: tls
+    #   address: ":5658"
+    #   tls: { cert: /etc/hss/tls/tls.crt, key: /etc/hss/tls/tls.key, client_ca: /etc/hss/tls/ca.crt }
+  # Peers are optional when allow_unknown_peers is true. Configure them to
+  # restrict which nodes may connect, to scope a peer to federation members,
+  # or to have the HSS dial out (for example to a Diameter Routing Agent).
+  peers:
+    - host: "*.epc.mnc070.mcc999.3gppnetwork.org"   # exact host or *.suffix
+      applications: [S6a, S13]
+      members: ["*"]          # shared federation MME: may serve every member
+    - host: "as.ims.mnc071.mcc999.3gppnetwork.org"
+      applications: [Sh]
+      members: [valley-mobile] # this AS only ever sees Valley's subscribers
+    # - host: dra01.cnf.lodestar.example
+    #   address: 10.0.0.20:3868
+    #   transport: sctp
+    #   connect: true
+  routes:                     # where HSS-initiated requests (CLR, IDR, RTR and others) go
+    # - { realm: "*", peers: [dra01.cnf.lodestar.example] }
+  allow_unknown_peers: false
+  dscp: 0                     # DiffServ code point for Diameter sockets, e.g. 26 (AF31)
+  watchdog_interval: 30s      # RFC 3539 Tw
+  request_timeout: 5s
+  max_inflight: 4096          # beyond this the HSS answers DIAMETER_TOO_BUSY and reports DOIC overload
+
+database:
+  driver: sqlite              # sqlite | postgres (also CockroachDB / YugabyteDB)
+  dsn: /var/lib/hss/hss.db    # postgres: "postgres://hss:<password>@db:5432/hss?sslmode=require"
+
+security:
+  # 32-byte key that seals K/OPc at rest (AES-256-GCM). Generate with `hyperion-hss keygen`.
+  # Every site in a replication group must use the same key.
+  master_key: ""              # or master_key_file: /etc/hss/secret/master-key
+  admin_user: admin
+  admin_password: ""          # first start only; SQLite saves a generated password beside the DB if empty
+  session_ttl: 12h
+  cookie_secure: true
+
+http:
+  listen: ":8080"             # REST API, web console, /healthz, /readyz, /metrics
+  metrics_listen: ":9090"     # optional dedicated metrics port
+  # tls: { cert: /etc/hss/tls/tls.crt, key: /etc/hss/tls/tls.key }
+
+replication:
+  enabled: false
+  token: ""                   # shared bearer token between sites
+  interval: 2s
+  retention: 72h              # journal kept for catch-up; older peers bootstrap from snapshot
+  peers:
+    # - { id: man-1, url: "https://hss.man.cnf.lodestar.example" }
+
+auth:
+  # TS 33.102 Annex C: SQN = SEQ || IND. Give every site its own IND slice so
+  # sites can authenticate the same subscriber concurrently without conflicts.
+  ind_bits: 5                 # 32 slots
+  ind_base: 0                 # site lon-1 uses 0-7, site man-1 could use 8-15, and so on
+  ind_count: 8
+  max_vectors: 5
+
+federation:
+  allow_external_roaming: false   # CNF: roaming only between federation members
+  enforce_number_ranges: true     # MSISDNs must sit inside the member's ranges
+  enforce_imsi_prefix: true       # IMSIs must start with one of the member's PLMNs
+
+eir:
+  unknown_status: whitelisted     # whitelisted | greylisted | blacklisted | unknown
+
+5g:
+  home_network_keys:              # SUCI de-concealment (TS 33.501 Annex C)
+    # - { id: 1, scheme: 1, private_key: "<64 hex>" }   # profile A (X25519)
+    # - { id: 2, scheme: 2, private_key: "<64 hex>" }   # profile B (P-256)
+  udm:                            # Nudm UEAU, SDM and UECM over HTTP/2 (TS 29.503)
+    enabled: false
+    listen: ":8000"
+    api_root: "http://udm.5gc.example:8000"   # advertised to the NRF
+    nrf: ""                                   # e.g. http://nrf.5gc.example:8000
+    heartbeat: 30s
+    allowed_sources: []                       # CIDRs; empty allows any
+    dscp: 0
+    ausf: true                                # built-in AUSF (Nausf 5G-AKA), registered as its own NF
+    eir: true                                 # 5G-EIR (N5g-eir equipment-status), registered as its own NF
+
+pcrf:                             # Gx towards the PGW, Rx towards the P-CSCF (VoLTE bearers)
+  enabled: false
+  uplink_flow_mode: flip          # flip: Rx "permit in" becomes Gx "permit out" with Flow-Direction UPLINK
+  audio_qci: 1
+  video_qci: 2
+  other_qci: 8
+  media_arp_priority: 2
+  ue_ipv6_prefixes: []            # optional allow-list for Rx binding
+  rar_timeout: 3s
+  emergency_apns: [sos]           # accepted for any UE with QCI 5 and ARP 1
+
+gsup:                             # Osmocom GSUP/IPA for OsmoMSC and OsmoSGSN (2G/3G)
+  enabled: false
+  listen: ":4222"
+  unit_name: HLR-HYPERION
+  allowed_sources: []             # CIDRs; empty allows any
+  allowed_units: []               # IPA serial numbers or unit names; empty allows any
+  max_vectors: 5
+  dscp: 0
+  peers:
+    # - { unit: MSC-LON-1, plmn: "99970", members: [lodestar] }
+  smsc_routes:                    # SMS over GSUP: SMSC address prefix to the SMSC's IPA name
+    # - { prefix: "447700900", unit: SMSC-1 }
+  default_smsc: ""                # SMSC for other addresses and READY-FOR-SM
+  ussd_timeout: 60s               # ends USSD dialogues nobody answers; codes are routed in the console
+
+events:                           # subscriber activity log, webhooks and the live event stream
+  retention: 720h
+
+backup:                           # encrypted .hbk bundles with every record and SIM key
+  directory: /var/backups/hyperion-hss
+  interval: 1h                    # 0 disables scheduled backups
+  keep: 48
+  history_retention: 720h         # operation history kept for review and rollback
+  # key_file: /etc/hyperion-hss/backup.key   # default: the master key
+
+log:
+  level: info                     # debug | info | warn | error
+  format: json                    # json | text

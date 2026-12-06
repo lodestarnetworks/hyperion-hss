@@ -1,0 +1,25 @@
+[
+  {
+    "imsi": "001010000000001",
+    "msisdn": ["447700900001"],
+    "security": {
+      "k": "465b5ce8b199b49faa5f0a2ee238a6bc",
+      "opc": "cd63cb71954a9f4e48a5994e37a02baf",
+      "amf": "8000",
+      "sqn": 0
+    },
+    "ambr": {"downlink": {"value": 100, "unit": 2}, "uplink": {"value": 50, "unit": 2}},
+    "slice": [
+      {"sst": 1, "default_indicator": true, "session": [
+        {
+          "name": "internet",
+          "type": 1,
+          "qos": {"index": 9, "arp": {"priority_level": 8, "pre_emption_capability": 2, "pre_emption_vulnerability": 1}},
+          "ambr": {"downlink": {"value": 100, "unit": 2}, "uplink": {"value": 50, "unit": 2}}
+        }
+      ]}
+    ],
+    "subscriber_status": 0,
+    "network_access_mode": 2
+  }
+]

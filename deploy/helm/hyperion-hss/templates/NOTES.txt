@@ -1,0 +1,15 @@
+Hyperion HSS {{ .Chart.AppVersion }} for site {{ .Values.site.id }}
+
+Diameter: {{ include "hss.fullname" . }}-diameter:{{ .Values.service.diameter.port }} ({{ if .Values.diameter.tcp }}TCP{{ end }}{{ if .Values.diameter.sctp }} SCTP{{ end }})
+Origin-Realm: {{ .Values.diameter.originRealm }}; each pod uses <pod>.{{ .Values.diameter.originRealm }} unless diameter.originHost is set.
+
+Console and REST API:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "hss.fullname" . }}-http 8080:{{ .Values.service.http.port }}
+  then open http://localhost:8080 and sign in as "admin".
+{{- if not .Values.existingSecret }}
+  Initial admin password:
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "hss.secretName" . }} -o jsonpath='{.data.admin-password}' | base64 -d
+{{- end }}
+
+Back up the master-key in {{ include "hss.secretName" . }}: subscriber keys cannot be unsealed without it,
+and every site in a replication group must share it.

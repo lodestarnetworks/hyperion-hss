@@ -1,0 +1,133 @@
+{{- if and (eq .Values.database.driver "sqlite") (gt (int .Values.replicaCount) 1) }}
+{{- fail "database.driver=sqlite supports one replica per site; use a shared PostgreSQL-compatible database or add sites with replication" }}
+{{- end }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "hss.fullname" . }}
+  labels: {{- include "hss.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "hss.fullname" . }}-headless
+  replicas: {{ .Values.replicaCount }}
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels: {{- include "hss.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "hss.selector" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .Values.metrics.port | quote }}
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if .Values.topologySpreadConstraints.enabled }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: {{ .Values.topologySpreadConstraints.topologyKey }}
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- include "hss.selector" . | nindent 14 }}
+      {{- end }}
+      containers:
+        - name: hss
+          image: "{{ .Values.image.repository }}:{{ default .Chart.AppVersion .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["-config", "/etc/hss/config/hss.yaml"]
+          env:
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: HSS_ORIGIN_HOST
+              value: {{ default (printf "$(POD_NAME).%s" .Values.diameter.originRealm) .Values.diameter.originHost | quote }}
+            - name: HSS_ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ include "hss.secretName" . }}, key: admin-password, optional: true } }
+            {{- if .Values.replication.enabled }}
+            - name: HSS_REPLICATION_TOKEN
+              valueFrom: { secretKeyRef: { name: {{ include "hss.secretName" . }}, key: replication-token } }
+            {{- end }}
+            {{- if eq .Values.database.driver "postgres" }}
+            - name: HSS_DB_DSN
+              valueFrom: { secretKeyRef: { name: {{ include "hss.secretName" . }}, key: database-dsn } }
+            {{- else }}
+            - name: HSS_DB_DSN
+              value: /var/lib/hss/hss.db
+            {{- end }}
+          ports:
+            {{- if .Values.diameter.tcp }}
+            - { name: diameter, containerPort: 3868, protocol: TCP }
+            {{- end }}
+            {{- if .Values.diameter.sctp }}
+            - { name: diameter-sctp, containerPort: 3868, protocol: SCTP }
+            {{- end }}
+            {{- if .Values.diameter.tls.enabled }}
+            - { name: diameter-tls, containerPort: 5658, protocol: TCP }
+            {{- end }}
+            {{- if .Values.gsup.enabled }}
+            - { name: gsup, containerPort: {{ .Values.gsup.port }}, protocol: TCP }
+            {{- end }}
+            {{- if .Values.udm.enabled }}
+            - { name: sbi, containerPort: {{ .Values.udm.port }}, protocol: TCP }
+            {{- end }}
+            - { name: http, containerPort: 8080, protocol: TCP }
+            - { name: metrics, containerPort: {{ .Values.metrics.port }}, protocol: TCP }
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            failureThreshold: 2
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - { name: config, mountPath: /etc/hss/config, readOnly: true }
+            - { name: secret, mountPath: /etc/hss/secret, readOnly: true }
+            - { name: data, mountPath: /var/lib/hss }
+            - { name: tmp, mountPath: /tmp }
+            {{- if .Values.diameter.tls.enabled }}
+            - { name: tls, mountPath: /etc/hss/tls, readOnly: true }
+            {{- end }}
+      volumes:
+        - name: config
+          configMap: { name: {{ include "hss.fullname" . }} }
+        - name: secret
+          secret:
+            secretName: {{ include "hss.secretName" . }}
+            items: [{ key: master-key, path: master-key }]
+        - name: tmp
+          emptyDir: {}
+        {{- if .Values.diameter.tls.enabled }}
+        - name: tls
+          secret: { secretName: {{ .Values.diameter.tls.secretName }} }
+        {{- end }}
+        {{- if not (and .Values.persistence.enabled (eq .Values.database.driver "sqlite")) }}
+        - name: data
+          emptyDir: {}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- if and .Values.persistence.enabled (eq .Values.database.driver "sqlite") }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- if .Values.persistence.storageClassName }}
+        storageClassName: {{ .Values.persistence.storageClassName }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size }}
+  {{- end }}

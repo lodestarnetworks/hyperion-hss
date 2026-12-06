@@ -1,0 +1,80 @@
+{{- if .Values.podDisruptionBudget.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "hss.fullname" . }}
+  labels: {{- include "hss.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
+  selector:
+    matchLabels: {{- include "hss.selector" . | nindent 6 }}
+{{- end }}
+{{- if .Values.metrics.serviceMonitor.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "hss.fullname" . }}
+  labels: {{- include "hss.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- include "hss.selector" . | nindent 6 }}
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: {{ .Values.metrics.serviceMonitor.interval }}
+{{- end }}
+{{- if .Values.networkPolicy.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "hss.fullname" . }}
+  labels: {{- include "hss.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "hss.selector" . | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - { port: 3868, protocol: TCP }
+        - { port: 3868, protocol: SCTP }
+        - { port: 5658, protocol: TCP }
+      {{- with .Values.networkPolicy.diameterFrom }}
+      from: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    - ports:
+        - { port: 8080, protocol: TCP }
+        - { port: {{ .Values.metrics.port }}, protocol: TCP }
+      {{- with .Values.networkPolicy.httpFrom }}
+      from: {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
+{{- if .Values.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "hss.fullname" . }}
+  labels: {{- include "hss.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if .Values.ingress.className }}
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- end }}
+  {{- with .Values.ingress.tls }}
+  tls: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "hss.fullname" . }}-http
+                port: { name: http }
+{{- end }}

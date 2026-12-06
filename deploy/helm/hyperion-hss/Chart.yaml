@@ -1,0 +1,10 @@
+apiVersion: v2
+name: hyperion-hss
+description: Multi-tenant 3GPP Home Subscriber Server for the Community Networks Federation
+type: application
+version: 1.1.0
+appVersion: "1.2.2"
+keywords: [hss, diameter, s6a, ims, 3gpp, epc, cnf]
+home: https://lodestarnetworks.co.uk/cnf/
+maintainers:
+  - name: Lodestar Networks

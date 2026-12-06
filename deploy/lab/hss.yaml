@@ -1,0 +1,20 @@
+# Local S6a lab. Run from the working directory containing the data/ directory.
+site:
+  id: lab
+  name: LTE lab
+diameter:
+  origin_host: hss.localdomain
+  origin_realm: localdomain
+  host_ips: [127.0.0.8]
+  listen: [{transport: tcp, address: "127.0.0.8:3868"}]
+  allow_unknown_peers: false
+  peers:
+    - host: mme.localdomain
+      applications: [S6a]
+      members: [lab]
+database: {driver: sqlite, dsn: ./data/hss.db}
+security:
+  master_key_file: ./data/master.key
+  cookie_secure: false  # HTTP on this host's loopback only
+http: {listen: "127.0.0.8:18080"}
+backup: {directory: ./data/backups, interval: 0s}
