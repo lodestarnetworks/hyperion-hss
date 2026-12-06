@@ -54,6 +54,8 @@ S6a is the connection an LTE MME uses to ask the HSS about a subscriber. The sup
 
 Look for `AIA` (authentication answer), then `ULA` (location update answer) and `APN internet` with context **1** and **QCI 9**. You have now verified that the running HSS serves the test subscriber’s profile.
 
+To connect a simulated phone and check data transfer through the MME, HSS and both gateways, follow the [complete LTE lab quick start](https://github.com/lodestarnetworks/hyperion-mme/blob/main/docs/LTE-QUICKSTART.md).
+
 ## Optional Open5GS MME setup
 
 After the probe exits, use the same HSS as the subscriber database for an Open5GS lab. In the MME YAML, `mme.freeDiameter` points to its Diameter configuration file. Set the corresponding directives in that file as shown below. Keep the package’s existing dictionary and TLS credential paths. These transport settings are for a single-host loopback lab.
