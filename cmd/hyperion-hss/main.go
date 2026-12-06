@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"os/signal"
 	"strings"
@@ -107,11 +108,30 @@ Usage:
 		log.Error("startup failed", "err", err)
 		os.Exit(1)
 	}
+	if err := notifyReady(os.Getenv("NOTIFY_SOCKET")); err != nil {
+		log.Error("cannot signal readiness to the service manager", "err", err)
+		os.Exit(1)
+	}
 	<-ctx.Done()
 	sctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	srv.Shutdown(sctx)
 	log.Info("stopped")
+}
+
+// A foreground HSS has no notify socket. A Type=notify service reaches
+// active only after the database and configured listeners are ready.
+func notifyReady(socket string) error {
+	if socket == "" {
+		return nil
+	}
+	conn, err := net.Dial("unixgram", socket)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	_, err = conn.Write([]byte("READY=1"))
+	return err
 }
 
 func newLogger(c config.Log) *slog.Logger {

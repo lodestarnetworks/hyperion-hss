@@ -413,6 +413,9 @@ func (c *Config) MasterKeyBytes() ([]byte, error) {
 			return nil, err
 		}
 		v = strings.TrimSpace(string(b))
+		if v == "" {
+			return nil, fmt.Errorf("configured master key file %s is empty", c.Security.MasterKeyFile)
+		}
 	}
 	if v == "" {
 		return nil, nil

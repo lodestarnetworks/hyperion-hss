@@ -301,16 +301,36 @@ func (s *Server) Start(ctx context.Context) error {
 		s.Repl.Run(ctx)
 	}
 	h := s.API.Handler()
+	s.httpSrv = &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
+	if t := s.Cfg.HTTP.TLS; t != nil {
+		cert, err := tls.LoadX509KeyPair(t.Cert, t.Key)
+		if err != nil {
+			return fmt.Errorf("http TLS credentials: %w", err)
+		}
+		s.httpSrv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}}
+	}
 	ln, err := net.Listen("tcp", s.Cfg.HTTP.Listen)
 	if err != nil {
 		return fmt.Errorf("http listen: %w", err)
 	}
 	s.HTTPAddr = ln.Addr()
-	s.httpSrv = &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
+	if addr := s.Cfg.HTTP.MetricsListen; addr != "" {
+		metrics, err := net.Listen("tcp", addr)
+		if err != nil {
+			ln.Close()
+			return fmt.Errorf("metrics listen: %w", err)
+		}
+		s.metricsSrv = &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second}
+		go func() {
+			if err := s.metricsSrv.Serve(metrics); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				s.Log.Error("metrics server stopped", "err", err)
+			}
+		}()
+	}
 	go func() {
 		var err error
-		if t := s.Cfg.HTTP.TLS; t != nil {
-			err = s.httpSrv.ServeTLS(ln, t.Cert, t.Key)
+		if s.Cfg.HTTP.TLS != nil {
+			err = s.httpSrv.ServeTLS(ln, "", "")
 		} else {
 			err = s.httpSrv.Serve(ln)
 		}
@@ -318,10 +338,6 @@ func (s *Server) Start(ctx context.Context) error {
 			s.Log.Error("http server stopped", "err", err)
 		}
 	}()
-	if s.Cfg.HTTP.MetricsListen != "" {
-		s.metricsSrv = &http.Server{Addr: s.Cfg.HTTP.MetricsListen, Handler: h, ReadHeaderTimeout: 10 * time.Second}
-		go func() { _ = s.metricsSrv.ListenAndServe() }()
-	}
 	go s.peerGauge(ctx)
 	go s.maintenance(ctx)
 	if s.PCRF != nil {

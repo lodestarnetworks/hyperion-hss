@@ -1,0 +1,35 @@
+# Initial settings for one HSS. The installer keeps this file on upgrades.
+site:
+  id: site-1
+  name: Primary site
+
+diameter:
+  origin_host: hss.localdomain
+  origin_realm: localdomain
+  host_ips: [127.0.0.8]
+  listen:
+    - {transport: tcp, address: "127.0.0.8:3868"}
+  allow_unknown_peers: false
+  # Add your MME's Diameter identity and the member it serves.
+  peers: []
+  # peers:
+  #   - host: mme.localdomain
+  #     applications: [S6a]
+  #     members: [your-member-id]
+
+database:
+  driver: sqlite
+  dsn: /var/lib/hyperion-hss/hss.db
+
+security:
+  master_key_file: /etc/hyperion-hss/master.key
+  # HTTP is bound to loopback. Set this to true when serving HTTPS directly.
+  cookie_secure: false
+
+http:
+  listen: "127.0.0.8:18080"
+
+backup:
+  directory: /var/lib/hyperion-hss/backups
+  interval: 1h
+  keep: 48

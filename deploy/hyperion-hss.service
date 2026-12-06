@@ -1,0 +1,27 @@
+# Managed by the Hyperion HSS installer.
+[Unit]
+Description=Hyperion HSS (LTE Home Subscriber Server)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=hyperion-hss
+Group=hyperion-hss
+ExecStart=/usr/local/bin/hyperion-hss -config /etc/hyperion-hss/hss.yaml
+StateDirectory=hyperion-hss
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/hyperion-hss
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=30s
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+
+[Install]
+WantedBy=multi-user.target

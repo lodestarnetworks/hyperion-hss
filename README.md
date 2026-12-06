@@ -5,7 +5,7 @@ A multi-tenant 3GPP **Home Subscriber Server** written in Go, built for the
 HSS serving many independent mobile networks while keeping every member's PLMN
 identity, numbering, subscribers and customer relationships separate.
 
-[Start the HSS, add one test SIM and sign in to the dashboard](docs/CONFIGURATION.md)
+[Install the HSS as an automatically starting Linux service](docs/CONFIGURATION.md) or [try the temporary one-SIM lab](docs/LAB.md).
 
 - **One static binary** (no CGO), embedded web console, SQLite built in,
   PostgreSQL / CockroachDB / YugabyteDB for shared deployments.
@@ -124,10 +124,11 @@ instead run several stateless replicas per site and let the database replicate.
 
 ## Quick start
 
-For a single LTE subscriber, an IPv4 internet APN and an MME peer, follow the
-[configuration guide](docs/CONFIGURATION.md). The steps below start the broader federation demo.
+On a Linux server with systemd, the installer starts the HSS immediately and enables it at boot. You can close your terminal after installation. The [normal installation guide](docs/CONFIGURATION.md) covers the build, dashboard login and first MME connection.
 
-Requires Go 1.26 or later.
+### Optional foreground federation demo
+
+The commands below run a temporary federation with public test data. For a smaller exercise with one LTE subscriber, use the [one-SIM lab](docs/LAB.md). Both labs require Go 1.26 or later.
 
 ```bash
 go build -o bin/hyperion-hss ./cmd/hyperion-hss && go build -o bin/hyperion-probe ./cmd/hyperion-probe
@@ -405,6 +406,10 @@ Registration-Termination.
 ---
 
 ## Deployment
+
+### Linux server with systemd
+
+Follow the [service installation guide](docs/CONFIGURATION.md) to install `hyperion-hss.service`. For an existing installation, check `systemctl status hyperion-hss` to see whether it is running.
 
 ### Container
 
